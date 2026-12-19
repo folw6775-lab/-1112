@@ -30,9 +30,11 @@ async function run() {
     });
   }
 
+  // ТОЛЬКО РУССКИЕ ИСТОЧНИКИ
   const feeds = [
     'https://lenta.ru/rss/news',
-    'https://rss.nytimes.com/services/xml/rss/nyt/World.xml'
+    'https://rbc.ru/v10/rss/mainnews.xml',
+    'https://tass.ru/rss/v2.xml'
   ];
 
   for (const url of feeds) {
@@ -42,9 +44,35 @@ async function run() {
         const exists = await channelRef.collection('messages')
           .where('link', '==', item.link).limit(1).get();
         if (exists.empty) {
+          let text = '📰 *' + item.title + '*\n\n' + (item.contentSnippet || item.content || '').substring(0, 500);
+          
+          let imageUrl = null;
+          if (item.enclosure && item.enclosure.url) {
+            imageUrl = item.enclosure.url;
+          } else if (item['media:content'] && item['media:content'].$ && item['media:content'].$.url) {
+            imageUrl = item['media:content'].$.url;
+          } else if (item['media:thumbnail'] && item['media:thumbnail'].$ && item['media:thumbnail'].$.url) {
+            imageUrl = item['media:thumbnail'].$.url;
+          }
+
+          if (imageUrl) {
+            await channelRef.collection('messages').add({
+              type: 'image',
+              data: imageUrl,
+              senderUid: BOT_UID,
+              senderName: BOT_NAME,
+              ts: admin.firestore.FieldValue.serverTimestamp(),
+              link: item.link,
+              isBot: true,
+              status: 'sent'
+            });
+          }
+
+          text += '\n\n🔗 ' + item.link;
+
           await channelRef.collection('messages').add({
             type: 'text',
-            text: '📰 ' + item.title + '\n\n' + (item.contentSnippet || '') + '\n\n🔗 ' + item.link,
+            text: text,
             senderUid: BOT_UID,
             senderName: BOT_NAME,
             ts: admin.firestore.FieldValue.serverTimestamp(),
