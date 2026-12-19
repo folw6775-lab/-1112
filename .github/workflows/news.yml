@@ -15,7 +15,17 @@ jobs:
           node-version: '20'
       - name: Install
         run: npm install firebase-admin rss-parser
-      - name: Run
+      - name: Fix JSON and Run
         env:
           FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
-        run: node scripts/fetch-news.js
+        run: |
+          # Убираем все пробелы из ключей и значений JSON
+          FIXED_KEY=$(echo "$FIREBASE_KEY" | sed 's/ ":/":/g; s/": "/":"/g; s/" /"/g; s/ "/"/g' | tr -d ' ')
+          # Убираем пробелы внутри private_key (между строками base64)
+          FIXED_KEY=$(echo "$FIXED_KEY" | sed 's/\\n /\\n/g')
+          echo "FIXED_KEY=$FIXED_KEY" >> $GITHUB_ENV
+          node -e "
+            const key = JSON.parse(process.env.FIXED_KEY);
+            process.env.FIREBASE_KEY_FIXED = JSON.stringify(key);
+          " && export FIREBASE_KEY_FIXED=$(node -e "const key = JSON.parse(process.env.FIXED_KEY); console.log(JSON.stringify(key));")
+          FIREBASE_KEY=$FIREBASE_KEY_FIXED node scripts/fetch-news.js
