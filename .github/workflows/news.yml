@@ -15,28 +15,21 @@ jobs:
           node-version: '20'
       - name: Install
         run: npm install firebase-admin rss-parser
-      - name: Run
+      - name: Fix key and run
         env:
-          FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
+          RAW_KEY: ${{ secrets.FIREBASE_KEY }}
         run: |
           node -e "
-            const fs = require('fs');
-            let raw = process.env.FIREBASE_KEY;
-            let obj = JSON.parse(raw);
-            let clean = {};
-            for (let k in obj) {
-              let key = k.trim();
-              let val = obj[k];
-              if (key === 'private_key') {
-                val = val.replace(/\\n/g, '\n').replace(/ /g, '');
-                val = val.replace(/-----BEGINPRIVATEKEY-----/, '-----BEGIN PRIVATE KEY-----');
-                val = val.replace(/-----ENDPRIVATEKEY-----/, '-----END PRIVATE KEY-----');
-              } else if (typeof val === 'string') {
-                val = val.trim();
-              }
-              clean[key] = val;
-            }
-            fs.writeFileSync('/tmp/key.json', JSON.stringify(clean));
+            let raw = process.env.RAW_KEY;
+            // Убираем пробелы после двоеточий и перед закрывающими кавычками в ключах
+            raw = raw.replace(/\"\s*:\s*\"/g, '\":\"');
+            raw = raw.replace(/\"\s*,/g, '\",');
+            raw = raw.replace(/\"\s*}/g, '\"}');
+            // Убираем пробелы внутри private_key значения (между строками base64)
+            raw = raw.replace(/\\n /g, '\\n');
+            // Убираем trailing пробелы в значениях
+            raw = raw.replace(/\"\s+\"/g, '\"\"');
+            require('fs').writeFileSync('/tmp/key.json', raw);
+            console.log('Key fixed');
           "
-          export FIREBASE_KEY_FILE=/tmp/key.json
-          node scripts/fetch-news.js
+          FIREBASE_KEY_FILE=/tmp/key.json node scripts/fetch-news.js
