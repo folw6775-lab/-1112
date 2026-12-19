@@ -15,17 +15,28 @@ jobs:
           node-version: '20'
       - name: Install
         run: npm install firebase-admin rss-parser
-      - name: Fix JSON and Run
+      - name: Run
         env:
           FIREBASE_KEY: ${{ secrets.FIREBASE_KEY }}
         run: |
-          # Убираем все пробелы из ключей и значений JSON
-          FIXED_KEY=$(echo "$FIREBASE_KEY" | sed 's/ ":/":/g; s/": "/":"/g; s/" /"/g; s/ "/"/g' | tr -d ' ')
-          # Убираем пробелы внутри private_key (между строками base64)
-          FIXED_KEY=$(echo "$FIXED_KEY" | sed 's/\\n /\\n/g')
-          echo "FIXED_KEY=$FIXED_KEY" >> $GITHUB_ENV
           node -e "
-            const key = JSON.parse(process.env.FIXED_KEY);
-            process.env.FIREBASE_KEY_FIXED = JSON.stringify(key);
-          " && export FIREBASE_KEY_FIXED=$(node -e "const key = JSON.parse(process.env.FIXED_KEY); console.log(JSON.stringify(key));")
-          FIREBASE_KEY=$FIREBASE_KEY_FIXED node scripts/fetch-news.js
+            const fs = require('fs');
+            let raw = process.env.FIREBASE_KEY;
+            let obj = JSON.parse(raw);
+            let clean = {};
+            for (let k in obj) {
+              let key = k.trim();
+              let val = obj[k];
+              if (key === 'private_key') {
+                val = val.replace(/\\n/g, '\n').replace(/ /g, '');
+                val = val.replace(/-----BEGINPRIVATEKEY-----/, '-----BEGIN PRIVATE KEY-----');
+                val = val.replace(/-----ENDPRIVATEKEY-----/, '-----END PRIVATE KEY-----');
+              } else if (typeof val === 'string') {
+                val = val.trim();
+              }
+              clean[key] = val;
+            }
+            fs.writeFileSync('/tmp/key.json', JSON.stringify(clean));
+          "
+          export FIREBASE_KEY_FILE=/tmp/key.json
+          node scripts/fetch-news.js
