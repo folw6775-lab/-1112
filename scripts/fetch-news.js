@@ -1,7 +1,10 @@
 const admin = require('firebase-admin');
 const Parser = require('rss-parser');
+const fs = require('fs');
 
-const serviceAccount = JSON.parse(process.env.FIREBASE_KEY);
+const keyFile = process.env.FIREBASE_KEY_FILE || '/tmp/key.json';
+const serviceAccount = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
+
 admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
 const db = admin.firestore();
 const parser = new Parser();
